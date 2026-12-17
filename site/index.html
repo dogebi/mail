@@ -347,8 +347,9 @@ rustc 1.96.0 · Ubuntu (WSL2) · cargo 빌드
         <p class="footnote">빌드 산출물은 <code>target/debug/flectar-mail</code>. 릴리스 번들(AppImage/deb/rpm/Flatpak/Windows/macOS/Android)은 <code>scripts/</code>와 <code>packaging/</code> 참고.</p>
       </div>
       <div>
-        <div class="card"><span class="tag">실행 검증</span><h3 id="runStatus">빌드 확인 중…</h3><p id="runDetail">이 페이지를 작성하는 동안 소스에서 <code>cargo build --bin flectar-mail</code>를 실행해 실제로 빌드·기동을 확인했습니다. 결과는 아래에 정리합니다.</p></div>
-        <div class="note">GUI 앱이므로 헤드리스 서버에서는 X 서버(Xvfb)나 WSLg의 X 디스플레이가 필요합니다. 계정 로그인/키링 설정은 첫 실행 마법사에서 진행합니다.</div>
+        <div class="card"><span class="tag">실행 검증 · 성공</span><h3 id="runStatus">빌드·기동 확인됨</h3><p id="runDetail">rustc 1.96.0에서 <code>cargo build --bin flectar-mail</code> 성공(메인 크레이트 6분 22초, 전체 의존성 포함 약 28분, 피크 RSS 약 12.5GB). Xvfb 1440×900에서 실행해 첫 화면(<code>Connect an account to get started</code> · <code>Local data ready.</code>)까지 확인했습니다. 렌더러 로그는 Slint software + Blitz vello-cpu(CPU 렌더러)였습니다.</p></div>
+        <div class="note warn">계정 로그인·IMAP 동기화·키링/데스크톱 포털 연동은 자격 증명이 없어 검증하지 않았습니다. 컨테이너에서 빌드할 때는 메모리 한도(4GB)에서 rustc가 OOM으로 죽을 수 있어 최소 8GB 이상이 필요합니다.</div>
+        <figure style="margin-top:16px"><img src="assets/run-welcome.webp" width="1324" height="856" loading="lazy" style="display:block;width:100%;height:auto;border:1px solid var(--rule);border-radius:8px;background:var(--card)" alt="Xvfb에서 실행한 Flectar Mail 첫 화면"><figcaption class="figcap">직접 빌드한 바이너리를 Xvfb에서 실행한 첫 화면 (2026-12-17, 로컬 검증)</figcaption></figure>
       </div>
     </div>
   </div>

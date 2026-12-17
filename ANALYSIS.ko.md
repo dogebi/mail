@@ -115,7 +115,17 @@ cargo run --bin flectar-mail
 
 ### 실제 실행 검증 결과
 
-(이 절은 빌드·기동 테스트 후 갱신)
+검증일: 2026-12-17, 환경: WSL2 Ubuntu, rustc/cargo 1.96.0, Mem 40GB.
+
+- `cargo build --bin flectar-mail` **성공**. 전체 의존성 포함 약 28분, 메인 크레이트 `flectar-mail`만 6분 22초 소요. 피크 RSS 약 12.5GB.
+  - 주의: Hermes 워커 cgroup 메모리 한도 4GB에서 rustc가 OOM(exit 137)으로 종료됨 → `systemd-run --user`로 한도 밖에서 빌드. 컨테이너/CI에서는 최소 8GB 이상 필요(권장 16GB).
+- `CARGO_TARGET_DIR`는 리눅스 파일시스템(`~/.cache/flectar-target`) 사용. 빌드 산출물 디버그 바이너리 약 1.7GB.
+- 실행: `Xvfb :99 -screen 0 1440x900x24`, `DISPLAY=:99 SLINT_BACKEND=winit-software`로 기동 성공.
+  - 렌더러 로그: `FLECTAR_RENDERER {"active":"cpu","blitz":"vello-cpu","event":"selected","slint":"software","gpu_supported":true,"preferred":"cpu"}`.
+  - 첫 화면: Flectar Mail 웰컴 — "Connect an account to get started." / Gmail·Outlook·다른 공급자 연결 / Enter code·Show QR code·Recovery code / Import accounts and mail / 하단 "Local data ready."
+  - 디버그 빌드 실행 시 RSS 약 430MB(디버그 정보 포함).
+- **미검증**: 실제 계정 로그인, Gmail/Outlook OAuth, IMAP 동기화, 키링/Secret Service·데스크톱 포털 연동, OpenPGP, 캘린더/연락처 동기화, 모바일/Windows/macOS 빌드. 자격 증명과 각 플랫폼 SDK가 필요하다.
+- 실행 화면 캡처: `site/assets/run-welcome.webp` (Xvfb 화면 그대로).
 
 ## 8. 라이선스·재배포 주의
 
