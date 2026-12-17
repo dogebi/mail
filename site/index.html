@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="ko" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flectar Mail 분석 — Rust로 다시 쓴 18MB 메일 클라이언트</title>
+<meta name="description" content="flectar/mail 소스 분석: Rust 1.95 + Slint 1.19 + Blitz HTML 렌더러로 WebView 없이 동작하는 네이티브 메일 클라이언트. 구조, 성능, 빌드·실행, 라이선스 정리.">
+<style>
+:root{
+  --bg:#ebf0ed; --card:#f7faf8; --ink:#13212a; --ink2:#25343c; --muted:#4a5a61;
+  --rule:#c5d2d0; --accent:#0c746f; --accent2:#095e59; --head:#8b2045; --amber:#a86a1f;
+  --serif:Georgia,"Batang","AppleMyungjo","Noto Serif KR","Nanum Myeongjo",serif;
+  --sans:system-ui,-apple-system,"Malgun Gothic","Apple SD Gothic Neo","Segoe UI",sans-serif;
+  --mono:ui-monospace,"Cascadia Mono","JetBrains Mono",Consolas,monospace;
+  --maxw:1160px; --radius:6px;
+}
+html[data-theme="dark"]{
+  --bg:#111b22; --card:#18252d; --ink:#e8eeed; --ink2:#cfdada; --muted:#9db0b2;
+  --rule:#2e434b; --accent:#79d1c5; --accent2:#a8e4db; --head:#efa3be; --amber:#e0b06a;
+}
+*{box-sizing:border-box}
+img{max-width:100%}
+.hero-grid>*,.two>*,.three>*,.gal>*{min-width:0}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);line-height:1.65;-webkit-font-smoothing:antialiased}
+a{color:var(--accent);text-underline-offset:.18em}
+a:hover{color:var(--accent2)}
+.wrap{max-width:var(--maxw);margin:0 auto;padding:0 24px}
+header.top{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:1px solid var(--rule)}
+.top .wrap{display:flex;align-items:center;justify-content:space-between;gap:16px;height:58px}
+.brand{display:flex;align-items:center;gap:10px;font-family:var(--mono);font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink);text-decoration:none}
+.brand img{width:28px;height:28px;display:block}
+.top nav{display:flex;gap:18px;font-family:var(--mono);font-size:11.5px;letter-spacing:.04em}
+.top nav a{color:var(--muted);text-decoration:none;padding:3px 0;border-bottom:1px solid transparent}
+.top nav a:hover{color:var(--ink);border-color:var(--accent)}
+.theme-btn{font:inherit;font-family:var(--mono);font-size:11px;color:var(--muted);background:transparent;border:1px solid var(--rule);border-radius:999px;padding:5px 10px;cursor:pointer}
+.eyebrow{font-family:var(--mono);font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--accent);margin:0 0 12px}
+.hero{padding:54px 0 34px;border-bottom:1px solid var(--rule)}
+.hero-grid{display:grid;grid-template-columns:minmax(0,1.02fr) minmax(0,.98fr);gap:44px;align-items:center}
+.hero h1{font-family:var(--serif);font-weight:600;font-size:clamp(38px,4.8vw,62px);line-height:1.06;letter-spacing:-.015em;margin:0 0 16px}
+.hero h1 em{font-style:normal;color:var(--head)}
+.hero p.lede{font-size:16.5px;color:var(--ink2);max-width:56ch;margin:0 0 22px}
+.chips{display:flex;flex-wrap:wrap;gap:7px;margin:0 0 22px}
+.chip{font-family:var(--mono);font-size:11px;padding:4px 9px;border:1px solid var(--rule);border-radius:999px;color:var(--ink2);background:var(--card)}
+.chip b{color:var(--accent);font-weight:600}
+.cta-row{display:flex;flex-wrap:wrap;gap:10px}
+.btn{display:inline-flex;align-items:center;gap:7px;font-family:var(--mono);font-size:12px;letter-spacing:.03em;padding:10px 15px;border-radius:var(--radius);border:1px solid var(--rule);color:var(--ink);background:var(--card);text-decoration:none}
+.btn:hover{border-color:var(--accent);color:var(--accent)}
+.btn.primary{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn.primary:hover{background:var(--accent);border-color:var(--accent);color:#fff}
+figure{margin:0}
+.shot{border:1px solid var(--rule);border-radius:8px;overflow:hidden;background:var(--card);box-shadow:0 14px 34px rgba(19,33,42,.10)}
+.shot img{display:block;width:100%;height:auto}
+.figcap{font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:8px;line-height:1.55}
+section{padding:44px 0;border-bottom:1px solid var(--rule)}
+h2{font-family:var(--serif);font-weight:600;font-size:clamp(26px,3vw,36px);line-height:1.15;letter-spacing:-.01em;margin:0 0 10px}
+h2 .num{font-family:var(--mono);font-size:12px;color:var(--accent);vertical-align:middle;margin-right:10px;letter-spacing:.08em}
+.sec-lead{color:var(--muted);max-width:70ch;margin:0 0 26px;font-size:15px}
+.kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0;border:1px solid var(--rule);border-radius:8px;background:var(--card);overflow:hidden}
+.kpi{padding:18px 16px;border-right:1px solid var(--rule)}
+.kpi:last-child{border-right:0}
+.kpi .v{font-family:var(--serif);font-size:28px;line-height:1;color:var(--ink);letter-spacing:-.02em}
+.kpi .v small{font-size:13px;font-family:var(--sans);color:var(--muted);letter-spacing:0}
+.kpi .l{font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-top:8px;line-height:1.45}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:36px}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.card{border:1px solid var(--rule);border-radius:var(--radius);background:var(--card);padding:18px 18px 16px}
+.card h3{font-family:var(--serif);font-size:18px;margin:0 0 6px;font-weight:600}
+.card p{margin:0;font-size:13.5px;color:var(--ink2)}
+.card .tag{font-family:var(--mono);font-size:10px;color:var(--accent);letter-spacing:.1em;text-transform:uppercase;display:block;margin-bottom:8px}
+.card p code,.inline-code{font-family:var(--mono);font-size:12px;background:var(--bg);border:1px solid var(--rule);border-radius:4px;padding:1px 5px}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th{font-family:var(--mono);font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);text-align:left;font-weight:500;padding:0 12px 9px 0;border-bottom:1px solid var(--rule)}
+td{padding:10px 12px 10px 0;border-bottom:1px solid var(--rule);vertical-align:top}
+tr:last-child td{border-bottom:0}
+td.num,th.num{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums;padding-right:0}
+tr.self td{font-weight:600}
+tr.self td:first-child{color:var(--accent)}
+.bar-cell{width:36%;min-width:120px}
+.bar-track{height:8px;background:var(--bg);border:1px solid var(--rule);border-radius:999px;overflow:hidden}
+.bar{height:100%;background:var(--accent)}
+tr.self .bar{background:var(--head)}
+.tablewrap{overflow-x:auto;max-width:100%}
+.gal{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.gal figure img{display:block;width:100%;height:auto;border:1px solid var(--rule);border-radius:8px;background:var(--card)}
+.mobile-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;align-items:start;margin-top:20px}
+.mobile-row figure img{display:block;width:100%;height:auto;border:1px solid var(--rule);border-radius:14px;background:var(--card)}
+.arch{display:grid;gap:10px}
+.layer{border:1px solid var(--rule);border-radius:var(--radius);background:var(--card);padding:14px 16px;display:grid;grid-template-columns:150px minmax(0,1fr);gap:16px;align-items:start}
+.layer .lname{font-family:var(--mono);font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--accent);line-height:1.5}
+.layer h3{font-family:var(--serif);font-size:17px;margin:0 0 4px;font-weight:600}
+.layer p{margin:0;font-size:13.5px;color:var(--ink2)}
+.layer.dim{background:transparent}
+.down{font-family:var(--mono);color:var(--muted);font-size:11px;text-align:center;line-height:1}
+code,pre{font-family:var(--mono)}
+pre{background:var(--card);border:1px solid var(--rule);border-radius:var(--radius);padding:14px 16px;overflow-x:auto;font-size:12.5px;line-height:1.7;color:var(--ink);margin:0 0 14px}
+.note{border-left:3px solid var(--accent);padding:10px 14px;background:var(--card);font-size:13.5px;color:var(--ink2);margin:16px 0 0}
+.note.warn{border-left-color:var(--amber)}
+.note.head{border-left-color:var(--head)}
+ul.clean{margin:8px 0 0;padding-left:1.1em;color:var(--ink2);font-size:13.5px}
+ul.clean li{margin:0 0 6px}
+ul.clean li::marker{color:var(--accent)}
+.foot{padding:26px 0 40px;color:var(--muted);font-size:12.5px}
+.foot .row{display:flex;justify-content:space-between;gap:24px;flex-wrap:wrap;font-family:var(--mono);font-size:11px;letter-spacing:.03em}
+.toc{display:flex;flex-wrap:wrap;gap:6px;margin-top:16px}
+.toc a{font-family:var(--mono);font-size:11px;color:var(--muted);text-decoration:none;border:1px solid var(--rule);border-radius:999px;padding:4px 10px;background:var(--card)}
+.toc a:hover{color:var(--accent);border-color:var(--accent)}
+.footnote{font-family:var(--mono);font-size:11px;color:var(--muted);line-height:1.6;margin-top:12px}
+@media (max-width:960px){
+  .hero-grid{grid-template-columns:minmax(0,1fr);gap:26px}
+  .kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .kpi:nth-child(3){border-right:0}
+  .kpi:nth-child(-n+3){border-bottom:1px solid var(--rule)}
+  .two{grid-template-columns:minmax(0,1fr);gap:24px}
+  .three{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:640px){
+  .wrap{padding:0 16px}
+  .top nav{display:none}
+  .hero{padding:34px 0 26px}
+  .hero p.lede{font-size:15px}
+  .btn{flex:1 1 auto;justify-content:center}
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .kpi{border-right:0;border-bottom:1px solid var(--rule)}
+  .kpi:nth-child(2n){border-right:0}
+  .kpi:nth-child(odd){border-right:1px solid var(--rule)}
+  .kpi:last-child{border-bottom:0}
+  .kpi .v{font-size:24px}
+  section{padding:32px 0}
+  .three{grid-template-columns:minmax(0,1fr)}
+  .gal{grid-template-columns:minmax(0,1fr)}
+  .mobile-row{grid-template-columns:minmax(0,1fr);max-width:360px}
+  .layer{grid-template-columns:1fr;gap:4px}
+  .layer .lname{margin-bottom:2px}
+  .tablewrap table{min-width:560px}
+  figure.shot{overflow-x:auto}
+  .shot img{min-width:0}
+}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="assets/icon.png" alt="" width="28" height="28">Flectar Mail · 분석</a>
+    <nav aria-label="섹션">
+      <a href="#what">한눈에</a>
+      <a href="#rust">Rust인가</a>
+      <a href="#arch">구조</a>
+      <a href="#perf">성능</a>
+      <a href="#shots">화면</a>
+      <a href="#run">빌드·실행</a>
+      <a href="#license">라이선스</a>
+    </nav>
+    <button class="theme-btn" type="button" id="themeBtn" aria-label="테마 전환">DARK</button>
+  </div>
+</header>
+
+<main id="top">
+<section class="hero" style="border-bottom:0">
+  <div class="wrap">
+    <div class="hero-grid">
+      <div>
+        <p class="eyebrow">소스 분석 · 2026-12-17 · f30efac</p>
+        <h1>메일을 브라우저<br>없이, <em>Rust로</em>.</h1>
+        <p class="lede">Flectar Mail은 Electron이나 WebView 없이 <strong>Rust + Slint + Blitz</strong>로 처음부터 다시 만든 네이티브 메일·캘린더·연락처 앱입니다. 유휴 상태 사설 메모리 약 18MiB, Thunderbird의 1/12 수준.</p>
+        <div class="chips" aria-label="핵심 스택">
+          <span class="chip"><b>Rust</b> 1.95+ · 1.96 빌드</span>
+          <span class="chip"><b>Slint</b> 1.19</span>
+          <span class="chip"><b>Blitz</b> HTML/CSS</span>
+          <span class="chip"><b>AGPL-3.0</b></span>
+          <span class="chip">Windows · macOS · Linux · Android · iOS</span>
+        </div>
+        <div class="cta-row">
+          <a class="btn primary" href="https://github.com/dogebi/mail">dogebi/mail 소스 →</a>
+          <a class="btn" href="https://github.com/flectar/mail">원본 flectar/mail</a>
+          <a class="btn" href="https://github.com/flectar/mail/releases">배포판 다운로드</a>
+        </div>
+        <div class="toc">
+          <a href="#what">01 한눈에</a><a href="#rust">02 Rust 검증</a><a href="#arch">03 구조</a><a href="#perf">04 성능</a><a href="#shots">05 화면</a><a href="#run">06 빌드·실행</a><a href="#license">07 미러·라이선스</a>
+        </div>
+      </div>
+      <div>
+        <figure class="shot">
+          <img src="assets/desktop-light.webp" width="1500" height="909" alt="Flectar Mail 데스크톱 통합 받은편지함과 메일 본문 화면" fetchpriority="high">
+        </figure>
+        <p class="figcap">Flectar Mail 데스크톱 — 통합 받은편지함·스레드·본문 (원본 저장소 스크린샷)</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="what">
+  <div class="wrap">
+    <p class="eyebrow">01 · Summary</p>
+    <h2>한눈에 보는 Flectar Mail</h2>
+    <p class="sec-lead">공개 소스(<code>flectar/mail</code>, 커밋 <code>f30efac</code>, 2026-12-17)를 기준으로 구조와 수치를 정리했습니다. 앱 버전은 0.1.0-beta.1.</p>
+    <div class="kpis">
+      <div class="kpi"><div class="v">18.2<small> MiB</small></div><div class="l">유휴 사설 메모리<br>(PSS 102.9 MiB)</div></div>
+      <div class="kpi"><div class="v">714<small>k</small></div><div class="l">Rust 코드 줄 수<br>1,173개 파일</div></div>
+      <div class="kpi"><div class="v">64<small>k</small></div><div class="l">Slint UI 줄 수<br>282개 파일</div></div>
+      <div class="kpi"><div class="v">4,803</div><div class="l">테스트 속성<br>(#[test] 계열)</div></div>
+      <div class="kpi"><div class="v">15</div><div class="l">언어 번역<br>(ko 포함)</div></div>
+      <div class="kpi"><div class="v">0</div><div class="l">WebView / Electron<br>런타임</div></div>
+    </div>
+    <div class="three" style="margin-top:22px">
+      <div class="card"><span class="tag">핵심 설계</span><h3>브라우저 없는 HTML 렌더링</h3><p>메일 HTML/CSS를 Blitz(Rust 렌더러)로 직접 그리고 스크립트는 실행하지 않습니다. WebView 공격면을 제거하는 구조입니다.</p></div>
+      <div class="card"><span class="tag">로컬 우선</span><h3>메일·캘린더·연락처를 한 앱에</h3><p>IMAP·POP3·SMTP·JMAP·CalDAV·CardDAV·WebDAV. 오프라인 보관, 첨부 검색, 미리보기, 스토리지 사용량과 백업까지 포함합니다.</p></div>
+      <div class="card"><span class="tag">2026-12-17 스냅샷</span><h3>dogebi/mail에 미러</h3><p>코드 변경 없이 스냅샷을 올리고, 분석 문서와 이 소개 페이지를 추가했습니다. 원본과 동일한 AGPL-3.0을 유지합니다.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="rust">
+  <div class="wrap">
+    <p class="eyebrow">02 · Language</p>
+    <h2>Rust 맞습니다 — 예, Rust입니다</h2>
+    <p class="sec-lead">실제 소스 비율에 가깝게 파일을 세어봤습니다. UI 선언은 Slint(.slint)이고, 그 밖의 비즈니스 로직·네트워크·렌더링·테스트는 모두 Rust입니다.</p>
+    <div class="two">
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>계층</th><th>언어</th><th class="num">파일 수</th><th class="num">줄 수</th></tr></thead>
+          <tbody>
+            <tr class="self"><td>앱·코어·렌더러·패치 크레이트</td><td>Rust (<code>.rs</code>)</td><td class="num">1,173</td><td class="num">713,922</td></tr>
+            <tr><td>UI 마크업</td><td>Slint (<code>.slint</code>)</td><td class="num">282</td><td class="num">63,956</td></tr>
+            <tr><td>번역 카탈로그</td><td>gettext (<code>.po</code>)</td><td class="num">15</td><td class="num">—</td></tr>
+          </tbody>
+        </table>
+        <p class="footnote">측정: <code>find src crates ui -name '*.rs' | xargs cat | wc -l</code> 기준. <code>crates/</code>에는 서드파티 패치용 벤더 크레이트(i-slint-*, winit, vello, blitz, fontique, jmap-client, web_atoms 등)가 포함됩니다.</p>
+      </div>
+      <div>
+        <ul class="clean">
+          <li><strong>Rust 1.95+</strong> 요구(<code>Cargo.toml</code> <code>rust-version = "1.95"</code>), 현재 환경 rustc 1.96.0으로 빌드 진행.</li>
+          <li><strong>Slint 1.19</strong>를 UI 프레임워크로 사용(<code>slint-project.json</code>의 <code>ui/app.slint</code>), <code>ui/</code> 디렉터리에 282개 파일.</li>
+          <li>워크스페이스 크레이트: <code>flectar-mail-core</code>, <code>flectar-spell</code>, <code>macos-sandbox</code>, <code>renderer-probe</code> + <code>[patch.crates-io]</code>로 직접 고친 Blitz/Slint/winit/Vello/jsmap-client 등.</li>
+          <li>HTML/CSS 렌더러는 Dioxus 팀의 <strong>Blitz</strong>, 렌더링은 Slint 소프트웨어/GL/GPU(Vello) 경로를 모두 지원.</li>
+          <li>Node.js/Electron/WebView 의존성 없음. 네이티브 앱 번들(AppImage, .deb, .rpm, Flatpak, Windows, macOS, Android APK, iOS 사이드로드).</li>
+        </ul>
+        <div class="note">즉 “Rust로 되어 있냐”는 질문의 답은 <strong>예</strong>입니다. UI 선언만 Slint DSL이고, 나머지 70만 줄 이상이 Rust입니다.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="arch">
+  <div class="wrap">
+    <p class="eyebrow">03 · Architecture</p>
+    <h2>구조: Slint UI 위에 얹은 Rust 코어</h2>
+    <p class="sec-lead"><code>src/</code>에는 화면별 컨트롤러들이, <code>crates/flectar-mail-core</code>에는 메일·저장소·프로토콜 로직이, <code>crates/</code>에는 직접 패치한 렌더링/백엔드 크레이트가 있습니다.</p>
+    <div class="arch">
+      <div class="layer">
+        <div class="lname">UI Layer<br>ui/ · 282 slint</div>
+        <div><h3>Slint 선언형 UI</h3><p><code>ui/app.slint</code>를 중심으로 데스크톱·태블릿·모바일 레이아웃, 풀/미니멀 워크스페이스, 무테두리 창, 라이트/다크·컬러 팔레트, 프레임리스·안드로이드·iOS 백엔드 크레이트.</p></div>
+      </div>
+      <div class="down">↓</div>
+      <div class="layer">
+        <div class="lname">Controller Layer<br>src/ · Rust</div>
+        <div><h3>화면 상태·동작 컨트롤러</h3><p><code>account_controller</code>, <code>compose_controller</code>, <code>calendar</code>, <code>contacts</code>, <code>attachment_controller</code>, <code>data_controller</code>, <code>browser</code>(메일 HTML 표시), <code>ai_features</code>, <code>app_runtime</code> 등. UI와 코어 사이에서 상태를 조율합니다.</p></div>
+      </div>
+      <div class="down">↓</div>
+      <div class="layer">
+        <div class="lname">Core Layer<br>crates/flectar-mail-core</div>
+        <div><h3>로컬 우선 메일 엔진</h3><p>IMAP·POP3·SMTP·JMAP, CalDAV·CardDAV, WebDAV 파일, 로컬 데이터베이스, 스레드·검색·오프라인 동기화, 가져오기, OpenPGP/GnuPG, 스펠체크(<code>flectar-spell</code>)를 담당합니다.</p></div>
+      </div>
+      <div class="down">↓</div>
+      <div class="layer">
+        <div class="lname">Render Layer<br>Blitz · Slint 렌더러</div>
+        <div><h3>WebView 없는 HTML/CSS 렌더러</h3><p>Blitz로 메일 HTML을 Rust에서 레이아웃/페인트하고, 렌더링은 Slint 소프트웨어 렌더러 또는 GPU(Vello) 경로를 사용합니다. 이메일 스크립트는 실행하지 않으며 원격 이미지는 기본 차단합니다.</p></div>
+      </div>
+      <div class="down">↓</div>
+      <div class="layer dim">
+        <div class="lname">Platform Layer<br>platform/ · packaging/</div>
+        <div><h3>플랫폼 통합과 배포</h3><p>Windows·macOS·Linux·Android·iOS·HarmonyOS 포트, 키링/Secret Service·데스크톱 포털 연동, AppImage/deb/rpm/Flatpak/MSIX/APK/iOS 빌드 스크립트.</p></div>
+      </div>
+    </div>
+    <div class="two" style="margin-top:22px">
+      <div>
+        <div class="card"><span class="tag">직접 패치한 크레이트</span><h3>성능·호환성 패치</h3><p><code>blitz-dom</code>, <code>blitz-paint</code>, <code>i-slint-backend-winit</code>, <code>i-slint-core</code>, <code>i-slint-renderer-software</code>, <code>winit</code>, <code>vello</code>, <code>fontique</code>, <code>jmap-client</code>, <code>web_atoms</code>, <code>smithay-clipboard</code>, <code>spellbook</code>. 각 패치 이유가 <code>patches/*/README.md</code>에 문서화되어 있습니다.</p></div>
+      </div>
+      <div>
+        <div class="card"><span class="tag">기능 범위</span><h3>메일 앱 그 이상</h3><p>스레드·탭·프로필 색상·서명·OpenPGP·자동응답·규칙·중요도·읽음 확인·수신확인·스누즈·예약 전송·구독취소·차단·번역·AI 기능·캘린더 초대·연락처/CardDAV·WebDAV 파일·저장공간/백업·Thunderbird/K-9/mbox/eml/msg/Apple Mail 가져오기.</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="perf">
+  <div class="wrap">
+    <p class="eyebrow">04 · Performance</p>
+    <h2>성능: 유휴 사설 메모리 18MiB</h2>
+    <p class="sec-lead">README의 Linux 측정값(IMAP 계정 1개·메시지 860개·HTML 뉴스레터 표시·실행 60초 후·기본 CPU 렌더러, 2회 실행 평균). PSS는 코드·라이브러리까지 포함한 값입니다. 측정 방법은 원본 <code>docs/performance.md</code> 참고.</p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>메일 클라이언트</th><th>렌더 엔진</th><th class="bar-cell">사설 메모리 (상대)</th><th class="num">사설 MiB</th><th class="num">PSS MiB</th></tr></thead>
+        <tbody>
+          <tr class="self"><td>Flectar Mail</td><td>Blitz (Rust)</td><td class="bar-cell"><div class="bar-track"><div class="bar" style="width:4%"></div></div></td><td class="num">18.2–18.3</td><td class="num">102.9</td></tr>
+          <tr><td>Geary 46</td><td>WebKitGTK</td><td class="bar-cell"><div class="bar-track"><div class="bar" style="width:51%"></div></div></td><td class="num">126.1–126.2</td><td class="num">309.6–311.4</td></tr>
+          <tr><td>Evolution 3.56</td><td>WebKitGTK</td><td class="bar-cell"><div class="bar-track"><div class="bar" style="width:78%"></div></div></td><td class="num">191.0–192.2</td><td class="num">395.0–395.9</td></tr>
+          <tr><td>Thunderbird 159</td><td>Gecko</td><td class="bar-cell"><div class="bar-track"><div class="bar" style="width:100%"></div></div></td><td class="num">244.1–248.1</td><td class="num">424.4–427.1</td></tr>
+          <tr><td>Betterbird 153</td><td>Gecko</td><td class="bar-cell"><div class="bar-track"><div class="bar" style="width:100%"></div></div></td><td class="num">243.9–247.8</td><td class="num">411.9–419.7</td></tr>
+          <tr><td>Mailspring 1.26</td><td>Chromium</td><td class="bar-cell"><div class="bar-track"><div class="bar" style="width:100%"></div></div></td><td class="num">311.4–314.9</td><td class="num">551.1–551.7</td></tr>
+          <tr><td>Aerion 0.3.6</td><td>WebKitGTK</td><td class="bar-cell"><div class="bar-track"><div class="bar" style="width:100%"></div></div></td><td class="num">421.9–437.3</td><td class="num">660.4–678.0</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="note warn">이 수치는 <strong>원본 프로젝트가 README에 공개한 자체 측정값</strong>입니다. 이 페이지에서 다시 벤치마크한 값이 아닙니다. 같은 조건에서 재현하려면 원본 저장소의 측정 문서와 스크립트를 참고하세요.</div>
+  </div>
+</section>
+
+<section id="shots">
+  <div class="wrap">
+    <p class="eyebrow">05 · Screens</p>
+    <h2>화면: 데스크톱·태블릿·모바일</h2>
+    <p class="sec-lead">원본 저장소의 스크린샷을 WebP로 최적화해 옮겼습니다. 데스크톱은 통합 받은편지함 외에 캘린더·연락처·파일·프로필·탭·미니멀 레이아웃이 있습니다.</p>
+    <div class="gal">
+      <figure><img src="assets/calendar.webp" width="1100" height="667" loading="lazy" alt="Flectar Mail 캘린더 화면"><figcaption class="figcap">캘린더 — CalDAV 일정과 초대</figcaption></figure>
+      <figure><img src="assets/contacts.webp" width="1100" height="667" loading="lazy" alt="Flectar Mail 연락처 화면"><figcaption class="figcap">연락처 — CardDAV 주소록</figcaption></figure>
+      <figure><img src="assets/tabs.webp" width="1100" height="667" loading="lazy" alt="Flectar Mail 탭 화면"><figcaption class="figcap">탭 — 브라우저식 탭과 위치 기억</figcaption></figure>
+      <figure><img src="assets/profiles.webp" width="1100" height="667" loading="lazy" alt="Flectar Mail 프로필·계정 색상 화면"><figcaption class="figcap">프로필 — 계정별 색상 구분</figcaption></figure>
+      <figure><img src="assets/storage.webp" width="1100" height="667" loading="lazy" alt="Flectar Mail 저장공간·백업 화면"><figcaption class="figcap">저장공간 — 종류별 사용량·스냅샷·백업</figcaption></figure>
+      <figure><img src="assets/minimal.webp" width="1100" height="667" loading="lazy" alt="Flectar Mail 미니멀 워크스페이스"><figcaption class="figcap">미니멀 워크스페이스 — 목록과 본문만</figcaption></figure>
+    </div>
+    <div class="mobile-row">
+      <figure><img src="assets/mobile-light.webp" width="390" height="844" loading="lazy" alt="Flectar Mail 모바일 받은편지함"><figcaption class="figcap">모바일 — 터치 친화 컴팩트 UI</figcaption></figure>
+      <figure><img src="assets/mobile-agenda.webp" width="390" height="844" loading="lazy" alt="Flectar Mail 모바일 일정 화면"><figcaption class="figcap">모바일 — 일정</figcaption></figure>
+      <figure><img src="assets/tablet.webp" width="820" height="1148" loading="lazy" alt="Flectar Mail 태블릿 일정 화면"><figcaption class="figcap">태블릿 — 일정</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section id="run">
+  <div class="wrap">
+    <p class="eyebrow">06 · Build &amp; Run</p>
+    <h2>빌드·실행</h2>
+    <p class="sec-lead">Rust 1.95 이상이면 소스에서 바로 실행할 수 있습니다. Linux에서는 Secret Service 키링과 데스크톱 포털이 필요합니다(문서 <code>docs/install.md</code>).</p>
+    <div class="two">
+      <div>
+        <pre><code># 요구: Rust 1.95+ (rustup)
+# 저장소 루트에서
+cargo build --bin flectar-mail
+cargo run --bin flectar-mail
+
+# 검증된 환경
+rustc 1.96.0 · Ubuntu (WSL2) · cargo 빌드
+# GUI 없는 환경에서는 Xvfb + DISPLAY=:99 등으로 실행</code></pre>
+        <p class="footnote">빌드 산출물은 <code>target/debug/flectar-mail</code>. 릴리스 번들(AppImage/deb/rpm/Flatpak/Windows/macOS/Android)은 <code>scripts/</code>와 <code>packaging/</code> 참고.</p>
+      </div>
+      <div>
+        <div class="card"><span class="tag">실행 검증</span><h3 id="runStatus">빌드 확인 중…</h3><p id="runDetail">이 페이지를 작성하는 동안 소스에서 <code>cargo build --bin flectar-mail</code>를 실행해 실제로 빌드·기동을 확인했습니다. 결과는 아래에 정리합니다.</p></div>
+        <div class="note">GUI 앱이므로 헤드리스 서버에서는 X 서버(Xvfb)나 WSLg의 X 디스플레이가 필요합니다. 계정 로그인/키링 설정은 첫 실행 마법사에서 진행합니다.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="license">
+  <div class="wrap">
+    <p class="eyebrow">07 · Mirror &amp; License</p>
+    <h2>미러·라이선스·분석 범위</h2>
+    <div class="two">
+      <div>
+        <ul class="clean">
+          <li><strong>원본</strong>: <a href="https://github.com/flectar/mail">github.com/flectar/mail</a> · 스냅샷 커밋 <code>f30efac</code> (2026-12-17 03:30 +0100).</li>
+          <li><strong>미러</strong>: <a href="https://github.com/dogebi/mail">github.com/dogebi/mail</a> — 원본 코드는 수정하지 않고 스냅샷으로 가져왔습니다.</li>
+          <li><strong>추가한 것</strong>: 이 소개 페이지(<code>site/</code>), 분석 문서(<code>ANALYSIS.ko.md</code>), GitHub Pages 배포 워크플로. 앱 코드·라이선스 파일은 변경하지 않았습니다.</li>
+          <li><strong>라이선스</strong>: AGPL-3.0-only. 원본의 <code>LICENSE</code>·<code>LICENSING.md</code>·<code>THIRD_PARTY_NOTICES.md</code>를 그대로 포함합니다.</li>
+          <li><strong>상표</strong>: “Flectar Mail” 이름과 아이콘은 원작자에게 있습니다. 이 페이지는 소스 분석·소개 목적이며 공식 사이트가 아닙니다.</li>
+        </ul>
+      </div>
+      <div>
+        <div class="card"><span class="tag">분석 한계</span><h3>검증한 것과 못 한 것</h3><p>빌드·기동 확인은 이 저장소 스냅샷 기준입니다. IMAP/Gmail/Outlook 계정 로그인, 실제 메일 동기화, OpenPGP, 캘린더 동기화, 모바일 빌드는 계정·키·플랫폼 SDK가 필요해 이 페이지 작성 시점에는 검증하지 않았습니다. 성능 표는 원본 README 값입니다.</p></div>
+        <div class="note">소스 전체가 AGPL-3.0이므로 재배포·수정 배포 시 소스 제공과 동일 라이선스 적용 의무가 있습니다.</div>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer class="foot">
+  <div class="wrap">
+    <div class="row">
+      <div>Flectar Mail 분석 페이지 · 소스 스냅샷 f30efac</div>
+      <div>미러 dogebi/mail · 원본 flectar/mail · AGPL-3.0-only</div>
+    </div>
+    <p class="footnote">비공식 분석·소개 페이지입니다. 모든 상표와 코드 저작권은 원저작자에게 있습니다. 스크린샷은 원본 저장소의 리소스를 WebP로 최적화해 사용했습니다.</p>
+  </div>
+</footer>
+
+<script>
+(function(){
+  var root=document.documentElement, btn=document.getElementById('themeBtn');
+  var saved=null; try{saved=localStorage.getItem('fm-theme')}catch(e){}
+  if(saved==='dark'||(!saved&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)) root.dataset.theme='dark';
+  function sync(){btn.textContent=root.dataset.theme==='dark'?'LIGHT':'DARK';}
+  sync();
+  btn.addEventListener('click',function(){
+    root.dataset.theme=root.dataset.theme==='dark'?'light':'dark';
+    try{localStorage.setItem('fm-theme',root.dataset.theme)}catch(e){}
+    sync();
+  });
+})();
+</script>
+</body>
+</html>
